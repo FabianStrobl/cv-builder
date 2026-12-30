@@ -10,6 +10,7 @@ A web app for making CVs (resumes). Choose a language, fill in your details, pic
 - **Design tab** – 10 color themes, including a reference theme inspired by a classic maroon CV layout with a grey sidebar.
 - **Preview tab** – live CV preview with a print / save-as-PDF button.
 - **Local persistence** – your data is stored in the browser's localStorage.
+- **Mistral AI integration** – connect your Mistral AI account on the start screen to enable AI-powered CV editing. Once connected, an "Edit with AI" button appears in the header — describe what you want to change and the AI will update your CV automatically.
 
 ## Usage
 
