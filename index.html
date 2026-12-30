@@ -17,15 +17,26 @@
         <button type="button" class="start-btn" data-action="start" data-lang="en">English</button>
         <button type="button" class="start-btn" data-action="start" data-lang="de">Deutsch</button>
       </div>
+      <div class="start-mistral">
+        <button type="button" class="mistral-connect-btn" data-action="connect-mistral">
+          <span class="mistral-logo">◆</span> Connect Mistral AI
+        </button>
+        <p class="mistral-hint">Connect to enable AI-powered CV editing</p>
+      </div>
     </div>
   </section>
 
   <section id="builder" hidden>
     <header class="app-header no-print">
       <span class="app-title">CV Builder</span>
-      <div class="lang-toggle">
-        <button type="button" id="lang-en" data-action="set-lang" data-lang="en">EN</button>
-        <button type="button" id="lang-de" data-action="set-lang" data-lang="de">DE</button>
+      <div class="header-actions">
+        <button type="button" id="ai-edit-btn" class="ai-edit-btn" data-action="open-ai-chat" hidden>
+          <span class="ai-icon">✦</span> Edit with AI
+        </button>
+        <div class="lang-toggle">
+          <button type="button" id="lang-en" data-action="set-lang" data-lang="en">EN</button>
+          <button type="button" id="lang-de" data-action="set-lang" data-lang="de">DE</button>
+        </div>
       </div>
     </header>
     <nav class="tabs no-print">
@@ -39,6 +50,43 @@
       <section id="panel-preview" class="panel" hidden></section>
     </main>
   </section>
+
+  <div id="mistral-modal" class="modal" hidden>
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2>Connect Mistral AI</h2>
+        <button type="button" class="modal-close" data-action="close-modal" data-modal="mistral-modal">✕</button>
+      </div>
+      <div class="modal-body">
+        <p>Enter your Mistral AI API key to enable AI-powered CV editing.</p>
+        <p class="modal-hint">You can get an API key from <a href="https://console.mistral.ai" target="_blank">console.mistral.ai</a></p>
+        <label class="field">
+          <span class="field-label">Mistral API Key</span>
+          <input type="password" id="mistral-api-key-input" placeholder="Enter your API key">
+        </label>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-primary" data-action="save-mistral-key">Connect</button>
+          <button type="button" class="btn btn-secondary" data-action="close-modal" data-modal="mistral-modal">Cancel</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="ai-chat-modal" class="modal" hidden>
+    <div class="modal-content modal-large">
+      <div class="modal-header">
+        <h2><span class="ai-icon">✦</span> Edit with AI</h2>
+        <button type="button" class="modal-close" data-action="close-modal" data-modal="ai-chat-modal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="ai-chat-messages" id="ai-chat-messages"></div>
+        <div class="ai-chat-input">
+          <textarea id="ai-chat-input" rows="2" placeholder="Describe what you want to change in your CV..."></textarea>
+          <button type="button" class="btn btn-primary" data-action="send-ai-request">Send</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <script src="app.js"></script>
 </body>

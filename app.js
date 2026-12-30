@@ -114,6 +114,8 @@ const THEMES = [
 ];
 
 const STORAGE_KEY = 'cv-builder-v1';
+const MISTRAL_API_KEY_STORAGE = 'cv-builder-mistral-key';
+const MISTRAL_API_URL = 'https://api.mistral.ai/v1/chat/completions';
 
 function defaultState() {
   return {
@@ -126,6 +128,9 @@ function defaultState() {
 }
 
 let state = defaultState();
+let mistralApiKey = null;
+let aiChatHistory = [];
+let isAiProcessing = false;
 
 function uid() {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID();
@@ -196,6 +201,24 @@ function load() {
   } catch (err) {}
 }
 
+function loadMistralKey() {
+  try {
+    mistralApiKey = localStorage.getItem(MISTRAL_API_KEY_STORAGE);
+  } catch (err) {}
+}
+
+function saveMistralKey(key) {
+  try {
+    if (key) {
+      localStorage.setItem(MISTRAL_API_KEY_STORAGE, key);
+      mistralApiKey = key;
+    } else {
+      localStorage.removeItem(MISTRAL_API_KEY_STORAGE);
+      mistralApiKey = null;
+    }
+  } catch (err) {}
+}
+
 function setActive(id, active) {
   document.getElementById(id).classList.toggle('active', active);
 }
@@ -225,6 +248,7 @@ function render() {
   document.getElementById('panel-edit').hidden = state.tab !== 'edit';
   document.getElementById('panel-design').hidden = state.tab !== 'design';
   document.getElementById('panel-preview').hidden = state.tab !== 'preview';
+  document.getElementById('ai-edit-btn').hidden = !mistralApiKey;
   renderEdit();
   renderDesign();
   renderPreview();
@@ -414,6 +438,229 @@ function startApp(lang) {
   render();
 }
 
+/* ============ Mistral AI Integration ============ */
+
+function openModal(modalId) {
+  document.getElementById(modalId).hidden = false;
+}
+
+function closeModal(modalId) {
+  document.getElementById(modalId).hidden = true;
+}
+
+function connectMistral() {
+  const input = document.getElementById('mistral-api-key-input');
+  input.value = mistralApiKey || '';
+  openModal('mistral-modal');
+  setTimeout(() => input.focus(), 100);
+}
+
+function saveMistralKeyFromInput() {
+  const input = document.getElementById('mistral-api-key-input');
+  const key = input.value.trim();
+  if (!key) {
+    alert('Please enter a valid API key.');
+    return;
+  }
+  saveMistralKey(key);
+  closeModal('mistral-modal');
+  render();
+  addAiMessage('system', state.lang === 'de' ? 'Mistral AI verbunden!' : 'Mistral AI connected!');
+}
+
+function disconnectMistral() {
+  saveMistralKey(null);
+  render();
+}
+
+function addAiMessage(role, content) {
+  aiChatHistory.push({ role, content });
+  renderAiChat();
+}
+
+function renderAiChat() {
+  const container = document.getElementById('ai-chat-messages');
+  if (!container) return;
+  let html = '';
+  for (const msg of aiChatHistory) {
+    if (msg.role === 'system') {
+      html += '<div class="ai-message system">' + esc(msg.content) + '</div>';
+    } else if (msg.role === 'user') {
+      html += '<div class="ai-message user">' + esc(msg.content) + '</div>';
+    } else {
+      html += '<div class="ai-message assistant">' + esc(msg.content) + '</div>';
+    }
+  }
+  if (isAiProcessing) {
+    html += '<div class="ai-message assistant"><span class="ai-loading"><span class="ai-loading-dot"></span><span class="ai-loading-dot"></span><span class="ai-loading-dot"></span></span></div>';
+  }
+  container.innerHTML = html;
+  container.scrollTop = container.scrollHeight;
+}
+
+function openAiChat() {
+  if (!mistralApiKey) {
+    connectMistral();
+    return;
+  }
+  if (aiChatHistory.length === 0) {
+    addAiMessage('system', state.lang === 'de'
+      ? 'Describe what you want to change in your CV, e.g. "Add a section about my projects" or "Make my profile summary more professional".'
+      : 'Describe what you want to change in your CV, e.g. "Add a section about my projects" or "Make my profile summary more professional".');
+  }
+  renderAiChat();
+  openModal('ai-chat-modal');
+  setTimeout(() => document.getElementById('ai-chat-input').focus(), 100);
+}
+
+function cvToPrompt() {
+  const p = state.personal;
+  let prompt = 'Current CV data:\n';
+  prompt += 'Personal: ' + JSON.stringify(p) + '\n';
+  prompt += 'Sections:\n';
+  for (const section of state.sections) {
+    prompt += '- ' + section.title + ' (type: ' + section.type + '):\n';
+    for (const entry of section.entries) {
+      prompt += '  * ' + JSON.stringify({ name: entry.name, from: entry.from, to: entry.to, present: entry.present, description: entry.description }) + '\n';
+    }
+  }
+  return prompt;
+}
+
+async function sendAiRequest() {
+  if (isAiProcessing) return;
+  const input = document.getElementById('ai-chat-input');
+  const userMessage = input.value.trim();
+  if (!userMessage) return;
+
+  input.value = '';
+  addAiMessage('user', userMessage);
+  isAiProcessing = true;
+  renderAiChat();
+
+  try {
+    const cvData = cvToPrompt();
+    const systemPrompt = 'You are a CV/resume editing assistant. You help users modify their CV data. ' +
+      'The user will describe changes they want. You must respond with a JSON object that describes the changes to make. ' +
+      'The JSON should have this structure:\n' +
+      '{\n' +
+      '  "personal": { "field": "value", ... },  // optional, fields to update in personal details\n' +
+      '  "sections": [  // optional, sections to add, remove, or modify\n' +
+      '    { "action": "add", "type": "education|work|skills|languages|certificates|projects|volunteering|hobbies|awards", "title": "Section Title", "entries": [{"name": "...", "from": "YYYY-MM", "to": "YYYY-MM", "present": false, "description": "..."}] },\n' +
+      '    { "action": "remove", "index": 0 },  // index of section to remove\n' +
+      '    { "action": "update", "index": 0, "entries": [...] }  // update entries in section\n' +
+      '  ]\n' +
+      '}\n' +
+      'Only include fields/actions that need to change. Respond with ONLY the JSON, no other text.';
+
+    const response = await fetch(MISTRAL_API_URL, {
+      method: 'POST',
+      headers: {
+        'Authorization': 'Bearer ' + mistralApiKey,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: 'mistral-small-latest',
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: cvData + '\n\nUser request: ' + userMessage },
+        ],
+        temperature: 0.3,
+      }),
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.message || 'API request failed: ' + response.status);
+    }
+
+    const data = await response.json();
+    const aiResponse = data.choices[0].message.content;
+
+    // Try to parse the JSON response
+    let changes;
+    try {
+      const jsonMatch = aiResponse.match(/\{[\s\S]*\}/);
+      changes = JSON.parse(jsonMatch ? jsonMatch[0] : aiResponse);
+    } catch (e) {
+      addAiMessage('assistant', state.lang === 'de'
+        ? 'I could not understand the response. Please try rephrasing your request.'
+        : 'I could not understand the response. Please try rephrasing your request.');
+      return;
+    }
+
+    applyAiChanges(changes);
+    addAiMessage('assistant', state.lang === 'de'
+      ? 'Done! I have updated your CV based on your request.'
+      : 'Done! I have updated your CV based on your request.');
+
+  } catch (error) {
+    console.error('AI request error:', error);
+    addAiMessage('assistant', (state.lang === 'de' ? 'Error: ' : 'Error: ') + error.message);
+  } finally {
+    isAiProcessing = false;
+    renderAiChat();
+  }
+}
+
+function applyAiChanges(changes) {
+  if (changes.personal) {
+    for (const [key, value] of Object.entries(changes.personal)) {
+      if (key in state.personal) {
+        state.personal[key] = value;
+      }
+    }
+  }
+
+  if (changes.sections && Array.isArray(changes.sections)) {
+    // Sort by action: removals first (highest index first), then updates, then adds
+    const sorted = [...changes.sections].sort((a, b) => {
+      if (a.action === 'remove' && b.action !== 'remove') return -1;
+      if (a.action !== 'remove' && b.action === 'remove') return 1;
+      if (a.action === 'remove' && b.action === 'remove') return (b.index || 0) - (a.index || 0);
+      return 0;
+    });
+
+    for (const change of sorted) {
+      if (change.action === 'add' && change.type && SECTION_TYPES[change.type]) {
+        const section = {
+          id: uid(),
+          type: change.type,
+          title: change.title || SECTION_TYPES[change.type][state.lang].title,
+          entries: (change.entries || []).map((e) => ({
+            id: uid(),
+            name: e.name || '',
+            from: e.from || '',
+            to: e.to || '',
+            present: e.present || false,
+            description: e.description || '',
+          })),
+        };
+        state.sections.push(section);
+      } else if (change.action === 'remove' && typeof change.index === 'number') {
+        if (change.index >= 0 && change.index < state.sections.length) {
+          state.sections.splice(change.index, 1);
+        }
+      } else if (change.action === 'update' && typeof change.index === 'number') {
+        const section = state.sections[change.index];
+        if (section && change.entries && Array.isArray(change.entries)) {
+          section.entries = change.entries.map((e) => ({
+            id: uid(),
+            name: e.name || '',
+            from: e.from || '',
+            to: e.to || '',
+            present: e.present || false,
+            description: e.description || '',
+          }));
+        }
+      }
+    }
+  }
+
+  save();
+  render();
+}
+
 document.addEventListener('click', (event) => {
   const el = event.target.closest('[data-action]');
   if (!el) return;
@@ -458,6 +705,16 @@ document.addEventListener('click', (event) => {
     render();
   } else if (action === 'print') {
     window.print();
+  } else if (action === 'connect-mistral') {
+    connectMistral();
+  } else if (action === 'save-mistral-key') {
+    saveMistralKeyFromInput();
+  } else if (action === 'close-modal') {
+    closeModal(el.dataset.modal);
+  } else if (action === 'open-ai-chat') {
+    openAiChat();
+  } else if (action === 'send-ai-request') {
+    sendAiRequest();
   }
 });
 
@@ -500,8 +757,17 @@ document.addEventListener('change', (event) => {
   }
 });
 
+// Allow Enter key in AI chat input (Shift+Enter for newline)
+document.addEventListener('keydown', (event) => {
+  if (event.target.id === 'ai-chat-input' && event.key === 'Enter' && !event.shiftKey) {
+    event.preventDefault();
+    sendAiRequest();
+  }
+});
+
 function init() {
   load();
+  loadMistralKey();
   render();
 }
 
