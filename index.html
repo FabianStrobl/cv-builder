@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CV Builder</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <section id="start-screen" class="start-screen">
+    <div class="start-card">
+      <h1 class="start-title">CV Builder</h1>
+      <p class="start-subtitle">CV-Ersteller</p>
+      <p class="start-question">Choose your language<br>Wähle deine Sprache</p>
+      <div class="start-buttons">
+        <button type="button" class="start-btn" data-action="start" data-lang="en">English</button>
+        <button type="button" class="start-btn" data-action="start" data-lang="de">Deutsch</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="builder" hidden>
+    <header class="app-header no-print">
+      <span class="app-title">CV Builder</span>
+      <div class="lang-toggle">
+        <button type="button" id="lang-en" data-action="set-lang" data-lang="en">EN</button>
+        <button type="button" id="lang-de" data-action="set-lang" data-lang="de">DE</button>
+      </div>
+    </header>
+    <nav class="tabs no-print">
+      <button type="button" id="tab-edit" data-action="set-tab" data-tab="edit"></button>
+      <button type="button" id="tab-design" data-action="set-tab" data-tab="design"></button>
+      <button type="button" id="tab-preview" data-action="set-tab" data-tab="preview"></button>
+    </nav>
+    <main>
+      <section id="panel-edit" class="panel"></section>
+      <section id="panel-design" class="panel" hidden></section>
+      <section id="panel-preview" class="panel" hidden></section>
+    </main>
+  </section>
+
+  <script src="app.js"></script>
+</body>
+</html>
